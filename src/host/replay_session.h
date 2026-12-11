@@ -17,8 +17,8 @@ class playback_clock;
 }
 
 enum class replay_control_action {
-	none, pause, end, menu, restart, slower, faster, rewind, forward, forward_direction, previous_car, next_car,
-	toggle_inputs, toggle_speed, camera_key, camera_live
+	none, pause, end, menu, restart, slower, faster, rewind, rewind_direction, forward, forward_direction,
+	previous_car, next_car, toggle_inputs, toggle_speed, camera_key, camera_live
 };
 
 struct replay_control_state
@@ -54,6 +54,7 @@ public:
 	virtual std::string set_direction(int direction, uint64_t now) = 0;
 	virtual std::string restart(uint64_t now) = 0;
 	virtual std::string step(uint64_t now) = 0;
+	virtual std::string step_back(uint64_t now) = 0;
 	virtual std::string change_camera(camera_action action) = 0;
 	virtual std::string change_target(int direction) = 0;
 	virtual std::string update(uint64_t now, double refresh_hz, bool picture_due = true, bool suspended = false) = 0;

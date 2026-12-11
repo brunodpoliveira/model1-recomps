@@ -138,7 +138,7 @@ public:
 		switch (button) {
 		case SDL_GAMEPAD_BUTTON_START: return replay_control_action::end;
 		case SDL_GAMEPAD_BUTTON_SOUTH: return replay_control_action::pause;
-		case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return replay_control_action::rewind;
+		case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return replay_control_action::rewind_direction;
 		case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return replay_control_action::forward_direction;
 		case SDL_GAMEPAD_BUTTON_DPAD_UP: return replay_control_action::faster;
 		case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return replay_control_action::slower;
@@ -193,6 +193,12 @@ public:
 		if (!playback) return "replay has not started";
 		viewer->sync_replay_render_settings(live);
 		return race_replay::step_forward(*playback, playback_clock, now);
+	}
+	std::string step_back(uint64_t now) override
+	{
+		if (!playback) return "replay has not started";
+		viewer->sync_replay_render_settings(live);
+		return race_replay::step_back(*playback, *viewer, playback_clock, now);
 	}
 	std::string change_camera(camera_action action) override
 	{

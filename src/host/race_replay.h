@@ -54,7 +54,10 @@ public:
 
 	void change_speed(int delta, uint64_t now)
 	{
-		m_speed_index = std::clamp(m_speed_index + delta, 0, 4);
+		const int index = std::clamp(m_speed_index + delta, 0, 4);
+		// Already at the slowest or fastest speed: a reset would drop the part of a frame already due.
+		if (index == m_speed_index) return;
+		m_speed_index = index;
 		reset(now);
 	}
 
@@ -63,6 +66,9 @@ public:
 		m_direction = direction;
 		reset(now);
 	}
+
+	// Makes one frame due at once, for a single step.
+	void queue_step() { m_pending = 1; }
 
 	// refresh_hz > 0 (vsync on): elapsed time is taken in whole screen refreshes, drifting a tenth
 	// of the way to the real clock per pass, as the live game paces smooth motion. Sampled raw, each
@@ -690,6 +696,9 @@ inline std::string toggle_pause(race_player &player, playback_clock &clock, bool
 inline std::string set_direction(race_player &player, playback_clock &clock, bool &paused,
 	int direction, uint64_t now)
 {
+	// The replay already plays this way: a reset would drop the part of a frame already due,
+	// and the picture would jump back.
+	if (!paused && clock.direction() == direction) return {};
 	clock.set_direction(direction, now);
 	paused = direction < 0 ? player.target() == 0 : player.target() == player.length();
 	return {};
@@ -790,6 +799,18 @@ inline std::string rewind(race_player &player, model1 &machine, playback_clock &
 	}
 	if (!player.seeking() && player.position() == 0) paused = true;
 	return {};
+}
+
+// Shows the previous frame and stays paused. A camera that follows a car stops where rewind stops.
+inline std::string step_back(race_player &player, model1 &machine, playback_clock &clock, uint64_t now)
+{
+	if (player.seeking() || player.target() == 0) return {};
+	clock.set_direction(-1, now);
+	clock.queue_step();
+	bool paused = true;
+	const auto error = rewind(player, machine, clock, paused);
+	clock.clear_pending();
+	return error;
 }
 
 inline std::string forward(race_player &player, model1 &machine, playback_clock &clock)

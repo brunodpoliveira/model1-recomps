@@ -1038,16 +1038,20 @@ static void replay_playback_timing()
 	assert(clock.speed() == 0.5 && run(101) == int(hz * 1.01 * 0.5));
 	clock.change_speed(-1, now);
 	assert(clock.speed() == 0.25 && run(101) == int(hz * 1.01 * 0.25));
+	// A press past the slowest or fastest speed changes nothing, not even the part of a frame already due.
+	const double slowest_fraction = clock.fraction();
+	assert(slowest_fraction > 0);
 	clock.change_speed(-1, now);
-	assert(clock.speed() == 0.25);
+	assert(clock.speed() == 0.25 && clock.fraction() == slowest_fraction);
 	clock.change_speed(1, now);
 	clock.change_speed(1, now);
 	clock.change_speed(1, now);
 	assert(clock.speed() == 2 && run(101) == int(hz * 1.01 * 2));
 	clock.change_speed(1, now);
 	assert(clock.speed() == 4 && run(101) == int(hz * 1.01 * 4));
+	const double fastest_fraction = clock.fraction();
 	clock.change_speed(1, now);
-	assert(clock.speed() == 4);
+	assert(clock.speed() == 4 && clock.fraction() == fastest_fraction);
 	clock.start(now);
 	clock.toggle_speed(now);
 	assert(run(101) == int(hz * 1.01 * 0.5));
@@ -1226,7 +1230,7 @@ static void replay_pad_layout()
 	assert(session->button_action(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN, true, false) ==
 		action::forward_direction);
 	assert(session->button_action(SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN, true, true) ==
-		action::rewind);
+		action::rewind_direction);
 	assert(session->button_action(SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN, true, false) ==
 		action::faster);
 	assert(session->button_action(SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_LABEL_B, true, false) == action::pause);
@@ -1853,6 +1857,26 @@ static void race_replay_with_roms(const char *dir, bool native, bool camera_pict
 			assert(scenes.seek(scenes.length()).empty());
 			assert(race_replay::step_forward(scenes, scene_clock, 0).empty() && scenes.position() == scenes.length());
 			assert(scenes.seek(900).empty());
+			// Left while paused shows the previous frame, as Right shows the next one (issue 82).
+			assert(race_replay::step_back(scenes, replay, scene_clock, 0).empty());
+			assert(scenes.position() == 899 && scenes.target() == 899 && !scene_clock.due());
+			assert(race_replay::step_forward(scenes, scene_clock, 0).empty() && scenes.position() == 900);
+			assert(race_replay::step_back(scenes, replay, scene_clock, 0).empty() && scenes.position() == 899);
+			assert(scenes.seek(0).empty());
+			assert(race_replay::step_back(scenes, replay, scene_clock, 0).empty() && scenes.position() == 0);
+			// A press for the direction that already plays keeps the part of a frame already due.
+			assert(scenes.seek(900).empty());
+			for (int direction : {1, -1}) {
+				bool playing_paused = true;
+				assert(race_replay::set_direction(scenes, scene_clock, playing_paused, direction, 0).empty());
+				assert(!playing_paused);
+				scene_clock.update(1000000, false);
+				const double offset = scene_clock.presentation_offset();
+				assert(offset != 0 && !scene_clock.due());
+				assert(race_replay::set_direction(scenes, scene_clock, playing_paused, direction, 1000000).empty());
+				assert(!playing_paused && scene_clock.direction() == direction && scene_clock.presentation_offset() == offset);
+			}
+			scene_clock.set_direction(1, 0);
 			scene_paused = was_paused;
 
 			const auto camera_before = replay.replay_camera_override();
